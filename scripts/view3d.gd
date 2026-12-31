@@ -1,0 +1,137 @@
+extends Node3D
+# 2.5D view: the game logic stays 2D, this draws it with lit 3D meshes (100 px = 1 unit)
+
+var game
+var camera
+var models = {}
+var mats = {}
+var hero
+var blade
+
+func _ready():
+	var env = Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("#6fd3ff")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("#cfe8ff")
+	env.ambient_light_energy = 0.6
+	var we = WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	var sun = DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-45, -30, 0)
+	sun.shadow_enabled = true
+	add_child(sun)
+	camera = Camera3D.new()
+	camera.fov = 35
+	add_child(camera)
+	camera.make_current()
+	for i in 40:
+		var r = randf_range(1.5, 3.5)
+		ball(self, Vector3(i * 3.5, -7.0, -6.0 - (i % 3) * 2.0), r, mat("#3fae6a", 0.9, 4.0))
+
+func mat(hex, rough = 0.7, bump = 2.0, metal = 0.0):
+	var key = hex + str(rough) + str(bump) + str(metal)
+	if mats.has(key):
+		return mats[key]
+	var m = StandardMaterial3D.new()
+	var base = Color(hex)
+	var ramp = Gradient.new()
+	ramp.colors = PackedColorArray([base.darkened(0.25), base.lightened(0.1)])
+	for normal in [false, true]:
+		var n = FastNoiseLite.new()
+		n.frequency = 0.04
+		var t = NoiseTexture2D.new()
+		t.width = 256
+		t.height = 256
+		t.seamless = true
+		t.noise = n
+		if normal:
+			t.as_normal_map = true
+			t.bump_strength = bump
+			m.normal_enabled = true
+			m.normal_texture = t
+		else:
+			t.color_ramp = ramp
+			m.albedo_texture = t
+	m.roughness = rough
+	m.metallic = metal
+	m.uv1_triplanar = true
+	mats[key] = m
+	return m
+
+func part(parent, mesh, at, m):
+	var i = MeshInstance3D.new()
+	i.mesh = mesh
+	i.position = at
+	i.material_override = m
+	parent.add_child(i)
+	return i
+
+func ball(parent, at, r, m):
+	var s = SphereMesh.new()
+	s.radius = r
+	s.height = r * 2
+	return part(parent, s, at, m)
+
+func box(parent, at, dims, m):
+	var b = BoxMesh.new()
+	b.size = dims
+	return part(parent, b, at, m)
+
+func make(src):
+	var root = Node3D.new()
+	add_child(root)
+	if src is StaticBody2D:
+		var s = src.get_meta("size") / 100.0
+		box(root, Vector3(s.x / 2, -s.y / 2, 0), Vector3(s.x, s.y, 1.6), mat("#b9703f", 0.95, 6.0))
+		box(root, Vector3(s.x / 2, -0.08, 0), Vector3(s.x + 0.08, 0.18, 1.72), mat("#62d64b", 0.8, 8.0))
+	else:
+		var r = src.size / 100.0
+		var col = "#a566e8" if src.boss else ("#ffb03a" if src.flying else "#ff6f91")
+		ball(root, Vector3(0, r, 0), r, mat(col, 0.35, 3.0))
+		for side in [-1, 1]:
+			ball(root, Vector3(side * r * 0.35, r * 1.2, r * 0.85), r * 0.24, mat("#ffffff", 0.2, 0.0))
+			ball(root, Vector3(side * r * 0.35, r * 1.2, r * 1.06), r * 0.11, mat("#2b2150", 0.1, 0.0))
+			if src.flying:
+				box(root, Vector3(side * r * 1.5, r, 0), Vector3(r * 1.4, r * 0.15, r * 0.8), mat("#fff3d6"))
+			if src.boss:
+				ball(root, Vector3(side * r * 0.7, r * 1.95, 0), r * 0.22, mat("#ffd66b", 0.25, 1.0, 0.9))
+	return root
+
+func make_hero():
+	hero = Node3D.new()
+	add_child(hero)
+	var body = CapsuleMesh.new()
+	body.radius = 0.17
+	body.height = 0.42
+	part(hero, body, Vector3(0, 0.22, 0), mat("#35d0c8", 0.5))
+	ball(hero, Vector3(0, 0.55, 0), 0.2, mat("#fff3d6", 0.6, 1.0))
+	ball(hero, Vector3(0.14, 0.58, 0.13), 0.045, mat("#2b2150", 0.1, 0.0))
+	var cape = box(hero, Vector3(-0.2, 0.22, 0), Vector3(0.1, 0.4, 0.3), mat("#ff5d73", 0.85, 5.0))
+	cape.rotation.z = -0.5
+	blade = box(self, Vector3.ZERO, Vector3(0.75, 0.09, 0.09), mat("#dfe8ff", 0.15, 1.0, 1.0))
+
+func to3(p):
+	return Vector3(p.x / 100.0, -p.y / 100.0, 0)
+
+func _process(_d):
+	if not hero:
+		make_hero()
+	for node in game.world.get_children():
+		var id = node.get_instance_id()
+		if not models.has(id):
+			models[id] = make(node)
+		models[id].position = to3(node.position)
+	for id in models.keys():
+		if not is_instance_id_valid(id) or instance_from_id(id).get_parent() != game.world:
+			models[id].queue_free()
+			models.erase(id)
+	var p = game.player
+	hero.position = to3(p.position)
+	hero.rotation.y = lerp_angle(hero.rotation.y, 0.0 if p.facing > 0 else PI, 0.3)
+	hero.visible = p.hurt_time <= 0 or int(p.hurt_time * 16) % 2 == 1
+	blade.visible = p.slash > 0
+	blade.position = hero.position + Vector3(0, 0.28, 0.2) + Vector3(p.slash_dir.x, -p.slash_dir.y, 0) * 0.55
+	blade.rotation.z = -p.slash_dir.angle()
+	camera.position = Vector3(game.camera.position.x / 100.0, -3.3, 11.4)

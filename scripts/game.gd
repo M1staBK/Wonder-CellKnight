@@ -48,6 +48,9 @@ func _ready():
 	button(layer, "DASH", Vector2(1180, 495), "dodge")
 	button(layer, "HEAL", Vector2(940, 660), "heal")
 	build()
+	var view = preload("res://scripts/view3d.gd").new()
+	view.game = self
+	add_child(view)
 
 func button(layer, text, at, action):
 	var b = TouchScreenButton.new()
@@ -74,12 +77,7 @@ func block(x, y, w, h):
 	c.shape = s
 	c.position = Vector2(w, h) / 2
 	body.add_child(c)
-	for part in [[-4, -4, w + 8, h + 8, "#2b2150"], [0, 0, w, h, "#b9703f"], [0, 0, w, 16, "#62d64b"]]:
-		var r = ColorRect.new()
-		r.position = Vector2(part[0], part[1])
-		r.size = Vector2(part[2], part[3])
-		r.color = Color(part[4])
-		body.add_child(r)
+	body.set_meta("size", Vector2(w, h))
 	world.add_child(body)
 
 func foe(x, y, flying = false, boss = false):
@@ -96,6 +94,7 @@ func build():
 			f.remove_from_group("foe")
 		world.queue_free()
 	world = Node2D.new()
+	world.visible = false
 	add_child(world)
 	checkpoints = [100.0]
 	block(-60, 0, 60, 720)
@@ -131,6 +130,7 @@ func build():
 		player.queue_free()
 	player = Player.new()
 	player.game = self
+	player.visible = false
 	player.hp = hp
 	player.power = power
 	player.position = Vector2(100, 598)
