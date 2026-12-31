@@ -1,136 +1,122 @@
 extends CharacterBody2D
 
-signal health_changed(current: int, maximum: int)
-signal died
+var game
+var hp = 5
+var soul = 0
+var power = 1
+var facing = 1
+var coyote = 0.0
+var buffer = 0.0
+var dash = 0.0
+var dash_ready = true
+var cooldown = 0.0
+var slash = 0.0
+var slash_dir = Vector2.RIGHT
+var hurt_time = 0.0
+var lock = 0.0
+var heal_hold = 0.0
 
-@export var run_speed := 330.0
-@export var jump_velocity := -570.0
-@export var gravity := 1450.0
-@export var max_health := 100
-@export var attack_damage := 18
+func _ready():
+	collision_layer = 2
+	collision_mask = 1
+	var c = CollisionShape2D.new()
+	var s = RectangleShape2D.new()
+	s.size = Vector2(34, 56)
+	c.shape = s
+	c.position.y = -28
+	add_child(c)
 
-var health := 100
-var facing := 1
-var attack_time := 0.0
-var attack_cooldown := 0.0
-var dodge_time := 0.0
-var invulnerability := 0.0
-var attack_area: Area2D
-var body_visual: Polygon2D
-var weapon_visual: Polygon2D
-var touch_left := false
-var touch_right := false
+func _physics_process(d):
+	cooldown -= d
+	slash -= d
+	hurt_time -= d
+	lock -= d
+	coyote -= d
+	buffer -= d
+	var axis = Input.get_axis("move_left", "move_right")
+	if axis != 0 and lock <= 0:
+		facing = int(sign(axis))
+	if is_on_floor():
+		coyote = 0.1
+		dash_ready = true
+	if Input.is_action_just_pressed("jump"):
+		buffer = 0.12
+	var wall = is_on_wall() and not is_on_floor() and axis != 0
+	if lock <= 0:
+		velocity.x = axis * 330.0
+	velocity.y = min(velocity.y + 1600.0 * d, 140.0 if wall else 900.0)
+	if buffer > 0 and coyote > 0:
+		velocity.y = -640.0
+		buffer = 0.0
+		coyote = 0.0
+	elif buffer > 0 and wall:
+		velocity = Vector2(get_wall_normal().x * 360.0, -600.0)
+		lock = 0.16
+		buffer = 0.0
+		dash_ready = true
+	if Input.is_action_just_released("jump") and velocity.y < -200:
+		velocity.y *= 0.45
+	if Input.is_action_just_pressed("dodge") and dash_ready and dash <= 0:
+		dash = 0.18
+		dash_ready = false
+		hurt_time = max(hurt_time, 0.22)
+	if dash > 0:
+		dash -= d
+		velocity = Vector2(facing * 820.0, 0)
+	if Input.is_action_just_pressed("attack") and cooldown <= 0:
+		attack()
+	if Input.is_action_pressed("heal") and soul >= 3 and hp < game.max_hp() and is_on_floor():
+		velocity.x = 0
+		heal_hold += d
+		if heal_hold > 0.7:
+			hp += 1
+			soul -= 3
+			heal_hold = 0.0
+	else:
+		heal_hold = 0.0
+	move_and_slide()
+	queue_redraw()
 
-func _ready() -> void:
-    health = max_health
-    _build_visual()
-    health_changed.emit(health, max_health)
+func attack():
+	cooldown = 0.3
+	slash = 0.12
+	slash_dir = Vector2(facing, 0)
+	if Input.is_action_pressed("up"):
+		slash_dir = Vector2.UP
+	elif Input.is_action_pressed("down") and not is_on_floor():
+		slash_dir = Vector2.DOWN
+	var centre = position + Vector2(0, -28) + slash_dir * 48
+	for f in get_tree().get_nodes_in_group("foe"):
+		if f.hp > 0 and f.centre().distance_to(centre) < 42 + f.size:
+			f.hit(power, facing)
+			soul = min(soul + 1, 9)
+			if slash_dir == Vector2.DOWN:
+				velocity.y = -560.0
+				dash_ready = true
 
-func _physics_process(delta: float) -> void:
-    attack_cooldown = maxf(0.0, attack_cooldown - delta)
-    attack_time = maxf(0.0, attack_time - delta)
-    dodge_time = maxf(0.0, dodge_time - delta)
-    invulnerability = maxf(0.0, invulnerability - delta)
+func hurt(from_x):
+	if hurt_time > 0 or hp <= 0:
+		return
+	hp -= 1
+	hurt_time = 1.0
+	lock = 0.2
+	velocity = Vector2(sign(position.x - from_x) * 300.0, -320.0)
+	if hp <= 0:
+		game.lose()
 
-    if health <= 0:
-        velocity.x = move_toward(velocity.x, 0.0, 1800.0 * delta)
-        if not is_on_floor():
-            velocity.y += gravity * delta
-        move_and_slide()
-        return
-
-    var axis := Input.get_axis("move_left", "move_right")
-    if touch_left:
-        axis = -1.0
-    elif touch_right:
-        axis = 1.0
-
-    if axis != 0.0:
-        facing = int(signf(axis))
-        body_visual.scale.x = float(facing)
-
-    if dodge_time > 0.0:
-        velocity.x = facing * 720.0
-    else:
-        velocity.x = axis * run_speed
-
-    if not is_on_floor():
-        velocity.y += gravity * delta
-    elif Input.is_action_just_pressed("jump"):
-        velocity.y = jump_velocity
-
-    if Input.is_action_just_pressed("attack"):
-        do_attack()
-    if Input.is_action_just_pressed("dodge") and dodge_time <= 0.0:
-        dodge_time = 0.22
-        invulnerability = maxf(invulnerability, 0.28)
-
-    move_and_slide()
-    if attack_time > 0.0:
-        weapon_visual.visible = true
-    else:
-        weapon_visual.visible = false
-
-func _build_visual() -> void:
-    var collision := CollisionShape2D.new()
-    var capsule := CapsuleShape2D.new()
-    capsule.radius = 18.0
-    capsule.height = 62.0
-    collision.shape = capsule
-    collision.position = Vector2(0, -31)
-    add_child(collision)
-
-    body_visual = Polygon2D.new()
-    body_visual.polygon = PackedVector2Array([
-        Vector2(-17, -59), Vector2(13, -59), Vector2(21, -39),
-        Vector2(17, -8), Vector2(-17, -8), Vector2(-22, -37)
-    ])
-    body_visual.color = Color("#38c5c4")
-    add_child(body_visual)
-
-    var face := Polygon2D.new()
-    face.polygon = PackedVector2Array([
-        Vector2(4, -52), Vector2(14, -48), Vector2(5, -43)
-    ])
-    face.color = Color("#fff0c8")
-    body_visual.add_child(face)
-
-    var cape := Polygon2D.new()
-    cape.polygon = PackedVector2Array([
-        Vector2(-12, -49), Vector2(-32, -36), Vector2(-23, -5), Vector2(-9, -17)
-    ])
-    cape.color = Color("#f16a70")
-    body_visual.add_child(cape)
-
-    weapon_visual = Polygon2D.new()
-    weapon_visual.polygon = PackedVector2Array([
-        Vector2(14, -38), Vector2(54, -28), Vector2(48, -20), Vector2(12, -29)
-    ])
-    weapon_visual.color = Color("#fff2a6")
-    weapon_visual.visible = false
-    add_child(weapon_visual)
-
-func do_attack() -> void:
-    if attack_cooldown > 0.0:
-        return
-    attack_cooldown = 0.34
-    attack_time = 0.14
-    weapon_visual.position = Vector2.ZERO
-    weapon_visual.scale.x = float(facing)
-    var boss := get_tree().get_first_node_in_group("boss")
-    if boss and not boss.is_defeated:
-        var delta_x: float = boss.global_position.x - global_position.x
-        if absf(delta_x) < 105.0 and signf(delta_x) == facing:
-            boss.take_damage(attack_damage)
-
-func take_damage(amount: int) -> void:
-    if invulnerability > 0.0 or health <= 0:
-        return
-    health = maxi(0, health - amount)
-    invulnerability = 0.75
-    modulate = Color("#ff9999")
-    var timer := get_tree().create_timer(0.12)
-    timer.timeout.connect(func(): modulate = Color.WHITE)
-    health_changed.emit(health, max_health)
-    if health == 0:
-        died.emit()
+func _draw():
+	if hurt_time > 0 and int(hurt_time * 16) % 2 == 0:
+		return
+	var sq = clamp(velocity.y / 2500.0, -0.2, 0.2)
+	draw_set_transform(Vector2.ZERO, 0, Vector2(facing * (1.0 - abs(sq)), 1.0 + abs(sq)))
+	var ink = Color("#2b2150")
+	draw_colored_polygon(PackedVector2Array([Vector2(-10, -34), Vector2(-34, -6), Vector2(-6, -12)]), Color("#ff5d73"))
+	draw_circle(Vector2(0, -18), 19, ink)
+	draw_circle(Vector2(0, -18), 16, Color("#35d0c8"))
+	draw_circle(Vector2(2, -40), 20, ink)
+	draw_circle(Vector2(2, -40), 17, Color("#fff3d6"))
+	draw_circle(Vector2(9, -42), 4, ink)
+	draw_set_transform(Vector2.ZERO)
+	if slash > 0:
+		var a = slash_dir.angle()
+		draw_arc(Vector2(0, -28), 58, a - 1.0, a + 1.0, 16, Color("#ffffff"), 10)
