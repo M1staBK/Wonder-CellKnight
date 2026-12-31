@@ -7,6 +7,8 @@ var models = {}
 var mats = {}
 var hero
 var blade
+var feet = []
+var time = 0.0
 
 func _ready():
 	var env = Environment.new()
@@ -26,6 +28,14 @@ func _ready():
 	camera.fov = 35
 	add_child(camera)
 	camera.make_current()
+	get_viewport().msaa_3d = Viewport.MSAA_2X
+	env.fog_enabled = true
+	env.fog_light_color = Color("#bfe9ff")
+	env.fog_density = 0.012
+	for i in 30:
+		var at = Vector3(i * 4.5 + randf(), randf_range(-1.6, 0.0), -9.0 - randf() * 5.0)
+		for j in 3:
+			ball(self, at + Vector3(j * 0.6, 0.2 if j == 1 else 0.0, 0), 0.55, mat("#ffffff", 1.0, 0.5))
 	for i in 40:
 		var r = randf_range(1.5, 3.5)
 		ball(self, Vector3(i * 3.5, -7.0, -6.0 - (i % 3) * 2.0), r, mat("#3fae6a", 0.9, 4.0))
@@ -85,6 +95,11 @@ func make(src):
 	if src is StaticBody2D:
 		var s = src.get_meta("size") / 100.0
 		box(root, Vector3(s.x / 2, -s.y / 2, 0), Vector3(s.x, s.y, 1.6), mat("#b9703f", 0.95, 6.0))
+		for i in int(s.x * 1.5):
+			var x = randf_range(0.1, max(0.2, s.x - 0.1))
+			ball(root, Vector3(x, 0.02, -0.6), randf_range(0.08, 0.16), mat("#3fae6a", 0.9, 4.0))
+			if i % 3 == 0:
+				ball(root, Vector3(x, 0.2, -0.55), 0.06, mat("#ffe14d", 0.4, 0.5))
 		box(root, Vector3(s.x / 2, -0.08, 0), Vector3(s.x + 0.08, 0.18, 1.72), mat("#62d64b", 0.8, 8.0))
 	else:
 		var r = src.size / 100.0
@@ -110,28 +125,47 @@ func make_hero():
 	ball(hero, Vector3(0.14, 0.58, 0.13), 0.045, mat("#2b2150", 0.1, 0.0))
 	var cape = box(hero, Vector3(-0.2, 0.22, 0), Vector3(0.1, 0.4, 0.3), mat("#ff5d73", 0.85, 5.0))
 	cape.rotation.z = -0.5
+	for side in [-1, 1]:
+		feet.append(ball(hero, Vector3(0, 0.04, side * 0.11), 0.09, mat("#2b2150", 0.5)))
 	blade = box(self, Vector3.ZERO, Vector3(0.75, 0.09, 0.09), mat("#dfe8ff", 0.15, 1.0, 1.0))
 
 func to3(p):
 	return Vector3(p.x / 100.0, -p.y / 100.0, 0)
 
-func _process(_d):
+func _process(d):
+	time += d
+	var follow = 1.0 - exp(-d * 30.0)
 	if not hero:
 		make_hero()
 	for node in game.world.get_children():
 		var id = node.get_instance_id()
 		if not models.has(id):
 			models[id] = make(node)
-		models[id].position = to3(node.position)
+			models[id].position = to3(node.position)
+		var model = models[id]
+		model.position = model.position.lerp(to3(node.position), follow)
+		if node is CharacterBody2D:
+			var wob = sin(time * 7.0 + id % 10) * 0.06
+			model.scale = Vector3(1.0 - wob, 1.0 + wob, 1.0 - wob)
+			model.rotation.y = lerp_angle(model.rotation.y, clamp((game.player.position.x - node.position.x) / 300.0, -0.6, 0.6), 0.1)
 	for id in models.keys():
 		if not is_instance_id_valid(id) or instance_from_id(id).get_parent() != game.world:
 			models[id].queue_free()
 			models.erase(id)
 	var p = game.player
-	hero.position = to3(p.position)
+	hero.position = hero.position.lerp(to3(p.position), follow)
+	var run = clamp(abs(p.velocity.x) / 330.0, 0.0, 1.0) if p.is_on_floor() else 0.0
+	for i in 2:
+		var step = sin(time * 18.0 + i * PI) * run
+		feet[i].position.x = step * 0.18
+		feet[i].position.y = 0.04 + max(0.0, step) * 0.12
+	var stretch = clamp(abs(p.velocity.y) / 3500.0, 0.0, 0.2) + sin(time * 3.0) * 0.02
+	hero.scale = Vector3(1.0 - stretch * 0.6, 1.0 + stretch, 1.0 - stretch * 0.6)
+	hero.rotation.z = lerp_angle(hero.rotation.z, -p.velocity.x / 2200.0, 0.2)
 	hero.rotation.y = lerp_angle(hero.rotation.y, 0.0 if p.facing > 0 else PI, 0.3)
 	hero.visible = p.hurt_time <= 0 or int(p.hurt_time * 16) % 2 == 1
 	blade.visible = p.slash > 0
 	blade.position = hero.position + Vector3(0, 0.28, 0.2) + Vector3(p.slash_dir.x, -p.slash_dir.y, 0) * 0.55
 	blade.rotation.z = -p.slash_dir.angle()
-	camera.position = Vector3(game.camera.position.x / 100.0, -3.3, 11.4)
+	camera.position = camera.position.lerp(Vector3(game.camera.position.x / 100.0, -2.9, 11.4), 1.0 - exp(-d * 6.0))
+	camera.rotation.x = -0.035

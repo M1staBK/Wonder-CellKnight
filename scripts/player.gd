@@ -43,7 +43,7 @@ func _physics_process(d):
 		buffer = 0.12
 	var wall = is_on_wall() and not is_on_floor() and axis != 0
 	if lock <= 0:
-		velocity.x = axis * 330.0
+		velocity.x = move_toward(velocity.x, axis * 330.0, (3200.0 if is_on_floor() else 2400.0) * d)
 	velocity.y = min(velocity.y + 1600.0 * d, 140.0 if wall else 900.0)
 	if buffer > 0 and coyote > 0:
 		velocity.y = -640.0
