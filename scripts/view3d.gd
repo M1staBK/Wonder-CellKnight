@@ -7,6 +7,8 @@ var models = {}
 var mats = {}
 var hero
 var blade
+var anim
+var last_cooldown = 0.0
 var feet = []
 var time = 0.0
 
@@ -89,6 +91,30 @@ func box(parent, at, dims, m):
 	b.size = dims
 	return part(parent, b, at, m)
 
+# loads a generated model, fitted to a given height with its base at the origin
+func load_model(id, height):
+	var path = "res://assets/models/%s.glb" % id
+	if not ResourceLoader.exists(path):
+		return null
+	var model = load(path).instantiate()
+	var total = AABB()
+	var first = true
+	for m in model.find_children("*", "MeshInstance3D", true, false):
+		var xf = m.transform
+		var n = m.get_parent()
+		while n != model:
+			xf = n.transform * xf
+			n = n.get_parent()
+		var b = xf * m.get_aabb()
+		total = b if first else total.merge(b)
+		first = false
+	var k = height / max(total.size.y, 0.01)
+	model.scale = Vector3.ONE * k
+	model.position = -Vector3(total.get_center().x, total.position.y, total.get_center().z) * k
+	var wrap = Node3D.new()
+	wrap.add_child(model)
+	return wrap
+
 func make(src):
 	var root = Node3D.new()
 	add_child(root)
@@ -103,6 +129,10 @@ func make(src):
 		box(root, Vector3(s.x / 2, -0.08, 0), Vector3(s.x + 0.08, 0.18, 1.72), mat("#62d64b", 0.8, 8.0))
 	else:
 		var r = src.size / 100.0
+		var made = load_model("boss" if src.boss else ("flyer" if src.flying else "walker"), r * 2.3)
+		if made:
+			root.add_child(made)
+			return root
 		var col = "#a566e8" if src.boss else ("#ffb03a" if src.flying else "#ff6f91")
 		ball(root, Vector3(0, r, 0), r, mat(col, 0.35, 3.0))
 		for side in [-1, 1]:
@@ -117,6 +147,15 @@ func make(src):
 func make_hero():
 	hero = Node3D.new()
 	add_child(hero)
+	blade = box(self, Vector3.ZERO, Vector3(0.75, 0.09, 0.09), mat("#dfe8ff", 0.15, 1.0, 1.0))
+	var made = load_model("hero", 0.75)
+	if made:
+		made.rotation.y = PI / 2
+		hero.add_child(made)
+		var players = made.find_children("*", "AnimationPlayer", true, false)
+		if players:
+			anim = players[0]
+		return
 	var body = CapsuleMesh.new()
 	body.radius = 0.17
 	body.height = 0.42
@@ -127,7 +166,39 @@ func make_hero():
 	cape.rotation.z = -0.5
 	for side in [-1, 1]:
 		feet.append(ball(hero, Vector3(0, 0.04, side * 0.11), 0.09, mat("#2b2150", 0.5)))
-	blade = box(self, Vector3.ZERO, Vector3(0.75, 0.09, 0.09), mat("#dfe8ff", 0.15, 1.0, 1.0))
+
+# finds a clip whether or not the importer kept the "_Loop" suffix
+func play(clip, loop = true, length = 0.0, restart = false):
+	for n in [clip + "_Loop", clip]:
+		if anim.has_animation(n):
+			if anim.assigned_animation == n and not restart:
+				return
+			var a = anim.get_animation(n)
+			a.loop_mode = Animation.LOOP_LINEAR if loop else Animation.LOOP_NONE
+			if restart:
+				anim.stop()
+			anim.play(n, 0.12, a.length / length if length > 0 else 1.0)
+			return
+
+func animate(p):
+	var attacked = p.cooldown > last_cooldown
+	last_cooldown = p.cooldown
+	if p.hp <= 0:
+		play("Death01", false)
+	elif p.dash > 0:
+		play("Roll", false, 0.2)
+	elif p.cooldown > 0:
+		play("Sword_Attack", false, 0.34, attacked)
+	elif p.hurt_time > 0.75:
+		play("Hit_Chest", false)
+	elif not p.is_on_floor():
+		play("Jump")
+	elif p.heal_hold > 0:
+		play("Crouch_Idle")
+	elif abs(p.velocity.x) > 30:
+		play("Sprint")
+	else:
+		play("Idle")
 
 func to3(p):
 	return Vector3(p.x / 100.0, -p.y / 100.0, 0)
@@ -155,7 +226,7 @@ func _process(d):
 	var p = game.player
 	hero.position = hero.position.lerp(to3(p.position), follow)
 	var run = clamp(abs(p.velocity.x) / 330.0, 0.0, 1.0) if p.is_on_floor() else 0.0
-	for i in 2:
+	for i in feet.size():
 		var step = sin(time * 18.0 + i * PI) * run
 		feet[i].position.x = step * 0.18
 		feet[i].position.y = 0.04 + max(0.0, step) * 0.12
@@ -164,6 +235,10 @@ func _process(d):
 	hero.rotation.z = lerp_angle(hero.rotation.z, -p.velocity.x / 2200.0, 0.2)
 	hero.rotation.y = lerp_angle(hero.rotation.y, 0.0 if p.facing > 0 else PI, 0.3)
 	hero.visible = p.hurt_time <= 0 or int(p.hurt_time * 16) % 2 == 1
+	if anim:
+		hero.scale = Vector3.ONE
+		hero.rotation.z = 0.0
+		animate(p)
 	blade.visible = p.slash > 0
 	blade.position = hero.position + Vector3(0, 0.28, 0.2) + Vector3(p.slash_dir.x, -p.slash_dir.y, 0) * 0.55
 	blade.rotation.z = -p.slash_dir.angle()
