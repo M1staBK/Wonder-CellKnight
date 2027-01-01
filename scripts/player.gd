@@ -1,5 +1,10 @@
 extends CharacterBody2D
 
+const Weapons = preload("res://scripts/weapons.gd")
+var struck = []
+var combo = 0
+var combo_time = 0.0
+
 var game
 var hp = 5
 var soul = 0
@@ -75,23 +80,52 @@ func _physics_process(d):
 	else:
 		heal_hold = 0.0
 	move_and_slide()
+	strike()
 	queue_redraw()
 
 func attack():
-	cooldown = 0.3
-	slash = 0.12
+	var w = Weapons.LIST[game.weapon]
+	cooldown = w.time + 0.05
+	slash = w.time
+	struck = []
 	slash_dir = Vector2(facing, 0)
 	if Input.is_action_pressed("up"):
 		slash_dir = Vector2.UP
 	elif Input.is_action_pressed("down") and not is_on_floor():
 		slash_dir = Vector2.DOWN
-	var centre = position + Vector2(0, -28) + slash_dir * 48
+	# third quick hit in a row is a critical
+	combo = combo % 3 + 1 if combo_time > Time.get_ticks_msec() / 1000.0 else 1
+	combo_time = Time.get_ticks_msec() / 1000.0 + 0.6
+	if w.get("kind", "") == "bow":
+		var arrow = preload("res://scripts/arrow.gd").new()
+		arrow.set_meta("arrow", true)
+		arrow.dir = slash_dir
+		arrow.damage = w.damage + power - 1
+		arrow.position = position + Vector2(0, -32) + slash_dir * 30
+		game.world.add_child(arrow)
+
+# damage lands during the middle of the swing, once per enemy
+func strike():
+	var w = Weapons.LIST[game.weapon]
+	var progress = 1.0 - slash / w.time
+	if w.get("kind", "") in ["bow", "shield"] or slash <= 0 or progress < 0.25 or progress > 0.75:
+		return
+	var from = position + Vector2(0, -28)
 	for f in get_tree().get_nodes_in_group("foe"):
-		if f.hp > 0 and f.centre().distance_to(centre) < 42 + f.size:
-			f.hit(power, facing)
+		if f.hp > 0 and not f in struck and f.centre().distance_to(from + slash_dir * w.reach * 0.6) < w.reach * 0.55 + f.size:
+			struck.append(f)
+			f.hit((w.damage + power - 1) * (3 if w.get("kind", "") == "combo" and combo == 3 else 1), facing)
 			soul = min(soul + 1, 9)
 
 func hurt(from_x):
+	# a hit in the first 0.3 s of raising the shield is parried and thrown back
+	var w = Weapons.LIST[game.weapon]
+	if w.get("kind", "") == "shield" and slash > w.time - 0.3:
+		hurt_time = 0.6
+		for f in get_tree().get_nodes_in_group("foe"):
+			if f.hp > 0 and f.centre().distance_to(position + Vector2(0, -28)) < f.size + 60:
+				f.hit(w.damage + power - 1, facing)
+		return
 	if hurt_time > 0 or hp <= 0:
 		return
 	hp -= 1

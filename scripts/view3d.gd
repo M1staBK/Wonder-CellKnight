@@ -12,6 +12,9 @@ var last_cooldown = 0.0
 var source_skeleton
 var followers = []
 var shadows = {}
+const Swing = preload("res://scripts/swing.gd")
+var swing
+var held
 var feet = []
 var time = 0.0
 
@@ -150,6 +153,21 @@ func variant(src):
 func make(src):
 	var root = Node3D.new()
 	add_child(root)
+	if src.has_meta("arrow"):
+		var shaft = MeshInstance3D.new()
+		shaft.mesh = load("res://assets/models/Arrow.obj")
+		shaft.scale = Vector3.ONE * (0.6 / shaft.mesh.get_aabb().size.y)
+		shaft.rotation.z = src.dir.angle() * -1.0 - PI / 2
+		root.position = Vector3(src.position.x / 100.0, -src.position.y / 100.0, 0.3)
+		root.add_child(shaft)
+		return root
+	if src.has_meta("weapon"):
+		var item = MeshInstance3D.new()
+		Swing.fit(item, src.get_meta("weapon"))
+		item.position.y = -0.3
+		item.rotation.z = -0.5
+		root.add_child(item)
+		return root
 	if src is StaticBody2D:
 		var s = src.get_meta("size") / 100.0
 		var count = int(max(1.0, round(s.x)))
@@ -225,11 +243,9 @@ func dress(body):
 	var hand = BoneAttachment3D.new()
 	followers[0].add_child(hand)
 	hand.bone_name = "hand_r"
-	var sword = MeshInstance3D.new()
-	sword.mesh = load("res://assets/models/Sword.obj")
-	sword.scale = Vector3.ONE * 0.16
-	sword.rotation.x = PI / 2
-	hand.add_child(sword)
+	held = MeshInstance3D.new()
+	held.rotation.x = PI / 2
+	hand.add_child(held)
 
 func follow_bones():
 	for skeleton in followers:
@@ -263,7 +279,8 @@ func animate(p):
 	elif p.dash > 0:
 		play("Roll", false, 0.2)
 	elif p.cooldown > 0:
-		play("Sword_Attack", false, 0.34, attacked)
+		if attacked or anim.assigned_animation != "Sword_Attack":
+			play("Sword_Attack", false, p.cooldown, attacked)
 	elif p.hurt_time > 0.75:
 		play("Hit_Chest", false)
 	elif not p.is_on_floor():
@@ -315,6 +332,8 @@ func _process(d):
 	var follow = 1.0 - exp(-d * 30.0)
 	if not hero:
 		make_hero()
+		swing = Swing.new()
+		add_child(swing)
 	for node in game.world.get_children():
 		var id = node.get_instance_id()
 		if not models.has(id):
@@ -322,6 +341,8 @@ func _process(d):
 			models[id].position = to3(node.position)
 		var model = models[id]
 		model.position = model.position.lerp(to3(node.position), follow)
+		if node.has_meta("weapon"):
+			model.rotation.y += d * 2.0
 		if node is CharacterBody2D:
 			var heading = node.velocity.x
 			if abs(heading) < 5:
@@ -355,7 +376,14 @@ func _process(d):
 		hero.rotation.z = 0.0
 		animate(p)
 		follow_bones()
-	blade.visible = p.slash > 0 and not anim
+	blade.visible = false
+	swing.update(p, hero.position)
+	if held:
+		held.visible = p.slash <= 0
+		if held.visible:
+			Swing.fit(held, game.weapon)
+			# undo the size of the character model so the weapon keeps its length
+			held.scale /= held.get_parent().global_transform.basis.get_scale().y
 	blade.position = hero.position + Vector3(0, 0.28, 0.2) + Vector3(p.slash_dir.x, -p.slash_dir.y, 0) * 0.55
 	blade.rotation.z = -p.slash_dir.angle()
 	camera.position = camera.position.lerp(Vector3(game.camera.position.x / 100.0, -2.9, 11.4), 1.0 - exp(-d * 6.0))

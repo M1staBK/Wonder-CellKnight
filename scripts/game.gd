@@ -2,6 +2,8 @@ extends Node2D
 
 const Player = preload("res://scripts/player.gd")
 const Foe = preload("res://scripts/foe.gd")
+const Weapons = preload("res://scripts/weapons.gd")
+var weapon = 0
 
 # kept between runs
 static var cells = 0
@@ -86,6 +88,12 @@ func block(x, y, w, h):
 	body.set_meta("size", Vector2(w, h))
 	world.add_child(body)
 
+func pickup(x, id):
+	var n = Node2D.new()
+	n.set_meta("weapon", id)
+	n.position = Vector2(x, 560)
+	world.add_child(n)
+
 func foe(x, y, flying = false, boss = false):
 	var f = Foe.new()
 	f.game = self
@@ -105,11 +113,14 @@ func build():
 	checkpoints = [100.0]
 	block(-60, 0, 60, 720)
 	block(0, 600, 600, 200)
+	pickup(420, 5 + randi() % 3)
 	var x = 600.0
 	for i in 4 + level:
 		x += randf_range(110, 170)
 		checkpoints.append(x + 60)
 		block(x, 600, 640, 200)
+		if i % 2 == 1:
+			pickup(x + 100, randi() % Weapons.LIST.size())
 		match randi() % 3:
 			0:
 				block(x + 180, 480, 220, 30)
@@ -173,5 +184,9 @@ func _process(_d):
 		player.velocity = Vector2.ZERO
 		player.hurt_time = 0.0
 		player.hurt(safe)
+	for n in world.get_children():
+		if n.has_meta("weapon") and not n.is_queued_for_deletion() and n.position.distance_to(player.position + Vector2(0, -38)) < 45:
+			weapon = n.get_meta("weapon")
+			n.queue_free()
 	camera.position = Vector2(clamp(player.position.x + player.facing * 90, 640, end_x - 640), 360)
-	hud.text = "HP %d/%d   SOUL %d/9   CELLS %d   STAGE %d" % [player.hp, max_hp(), player.soul, cells, level]
+	hud.text = "HP %d/%d   SOUL %d/9   CELLS %d   STAGE %d   %s" % [player.hp, max_hp(), player.soul, cells, level, Weapons.LIST[weapon].name]
