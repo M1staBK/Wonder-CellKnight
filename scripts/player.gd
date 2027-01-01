@@ -3,6 +3,7 @@ extends CharacterBody2D
 const Weapons = preload("res://scripts/weapons.gd")
 var struck = []
 var crouch = false
+var blocking = false
 var combo = 0
 var combo_time = 0.0
 
@@ -48,9 +49,10 @@ func _physics_process(d):
 	if Input.is_action_just_pressed("jump"):
 		buffer = 0.12
 	crouch = is_on_floor() and Input.is_action_pressed("down")
+	blocking = Input.is_action_pressed("block") and slash <= 0 and dash <= 0
 	var wall = is_on_wall() and not is_on_floor() and axis != 0
 	if lock <= 0:
-		velocity.x = move_toward(velocity.x, axis * (130.0 if crouch else 330.0), (3200.0 if is_on_floor() else 2400.0) * d)
+		velocity.x = move_toward(velocity.x, axis * (130.0 if crouch or blocking else 330.0), (3200.0 if is_on_floor() else 2400.0) * d)
 	velocity.y = min(velocity.y + 1600.0 * d, 140.0 if wall else 900.0)
 	if buffer > 0 and coyote > 0:
 		velocity.y = -640.0
@@ -73,7 +75,7 @@ func _physics_process(d):
 	if dash > 0:
 		dash -= d
 		velocity = Vector2(facing * 820.0, 0)
-	if Input.is_action_just_pressed("attack") and cooldown <= 0:
+	if Input.is_action_just_pressed("attack") and cooldown <= 0 and not blocking:
 		attack()
 	if Input.is_action_pressed("heal") and soul >= 3 and hp < game.max_hp() and is_on_floor():
 		velocity.x = 0
@@ -115,7 +117,7 @@ func attack():
 func strike():
 	var w = Weapons.LIST[game.weapon]
 	var progress = 1.0 - slash / w.time
-	if w.get("kind", "") in ["bow", "shield"] or slash <= 0 or progress < 0.25 or progress > 0.75:
+	if w.get("kind", "") == "bow" or slash <= 0 or progress < 0.25 or progress > 0.75:
 		return
 	var from = position + Vector2(0, -28)
 	for f in get_tree().get_nodes_in_group("foe"):
@@ -124,16 +126,14 @@ func strike():
 			f.hit((w.damage + power - 1) * (3 if w.get("kind", "") == "combo" and combo == 3 else 1), facing)
 			soul = min(soul + 1, 9)
 
-func hurt(from_x):
-	# a hit in the first 0.3 s of raising the shield is parried and thrown back
-	var w = Weapons.LIST[game.weapon]
-	if w.get("kind", "") == "shield" and slash > w.time - 0.3:
-		hurt_time = 0.6
-		for f in get_tree().get_nodes_in_group("foe"):
-			if f.hp > 0 and f.centre().distance_to(position + Vector2(0, -28)) < f.size + 60:
-				f.hit(w.damage + power - 1, facing)
-		return
+func hurt(from_x, heavy = false):
 	if hurt_time > 0 or hp <= 0:
+		return
+	# the shield stops normal hits from the front; heavy ones must be dodged
+	if blocking and not heavy and sign(from_x - position.x) == facing:
+		hurt_time = 0.35
+		velocity.x = -facing * 140.0
+		game.sfx("block")
 		return
 	hp -= 1
 	game.sfx("hurt")

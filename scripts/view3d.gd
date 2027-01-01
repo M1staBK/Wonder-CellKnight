@@ -20,6 +20,9 @@ var theme_level = 1
 const Swing = preload("res://scripts/swing.gd")
 var swing
 var held
+var held_left
+var shield
+const Weapons = preload("res://scripts/weapons.gd")
 var feet = []
 var time = 0.0
 
@@ -216,16 +219,17 @@ func make(src):
 	if src.has_meta("bolt"):
 		var glow = StandardMaterial3D.new()
 		glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		glow.albedo_color = Color("#ff4fd8")
-		ball(root, Vector3.ZERO, 0.11, glow)
-		lamp(root, Vector3(0, 0, 0.3), Color("#ff4fd8"), 1.0, 1.2)
+		var tint = Color("#ff2020") if src.heavy else Color("#6fe8ff")
+		glow.albedo_color = tint
+		ball(root, Vector3.ZERO, 0.19 if src.heavy else 0.09, glow)
+		lamp(root, Vector3(0, 0, 0.3), tint, 1.5 if src.heavy else 0.8, 1.4)
 		root.position = to3(src.position)
 		return root
 	if src.has_meta("arrow"):
 		var shaft = MeshInstance3D.new()
 		shaft.mesh = load("res://assets/models/Arrow.obj")
-		shaft.scale = Vector3.ONE * (0.6 / shaft.mesh.get_aabb().size.y)
-		shaft.rotation.z = src.dir.angle() * -1.0 - PI / 2
+		shaft.scale = Vector3.ONE * (0.55 / shaft.mesh.get_aabb().size.z)
+		shaft.quaternion = Quaternion(Vector3.BACK, Vector3(src.dir.x, -src.dir.y, 0).normalized())
 		root.position = Vector3(src.position.x / 100.0, -src.position.y / 100.0, 0.3)
 		root.add_child(shaft)
 		return root
@@ -324,6 +328,15 @@ func dress(body):
 	held = MeshInstance3D.new()
 	held.rotation.x = PI / 2
 	hand.add_child(held)
+	var other = BoneAttachment3D.new()
+	followers[0].add_child(other)
+	other.bone_name = "hand_l"
+	held_left = MeshInstance3D.new()
+	other.add_child(held_left)
+	shield = MeshInstance3D.new()
+	shield.mesh = load("res://assets/models/Shield_Round.obj")
+	shield.scale = Vector3.ONE * 0.2
+	add_child(shield)
 
 func follow_bones():
 	for skeleton in followers:
@@ -335,6 +348,26 @@ func follow_bones():
 			skeleton.set_bone_pose_rotation(i, source_skeleton.get_bone_pose_rotation(j))
 			if bone == "root" or bone == "pelvis":
 				skeleton.set_bone_pose_position(i, source_skeleton.get_bone_pose_position(j))
+
+# weapons stay in the hands, including while attacking
+func hold_weapons(p):
+	var w = Weapons.LIST[game.weapon]
+	var kind = w.get("kind", "")
+	held.visible = kind != "bow"
+	held_left.visible = (kind == "bow" or kind == "combo") and not p.blocking
+	for item in [held, held_left]:
+		if not item.visible:
+			continue
+		Swing.fit(item, game.weapon)
+		item.scale /= item.get_parent().global_transform.basis.get_scale().y
+		item.position = Vector3(0, 0.08, 0)
+		# across the fist, except a spear thrust, which points along the arm
+		item.rotation = Vector3(0.0 if w.file == "Spear" and p.slash > 0 else PI / 2, 0, 0)
+	shield.visible = p.blocking
+	if p.blocking:
+		var hand = held_left.get_parent().global_position
+		shield.position = hand + Vector3(p.facing * 0.14, 0.02, 0.1)
+		shield.rotation.y = p.facing * 1.1
 
 # finds a clip whether or not the importer kept the "_Loop" suffix
 func play(clip, loop = true, length = 0.0, restart = false):
@@ -357,8 +390,14 @@ func animate(p):
 	elif p.dash > 0:
 		play("Roll", false, 0.2)
 	elif p.cooldown > 0:
-		if attacked or anim.assigned_animation != "Sword_Attack":
-			play("Sword_Attack", false, p.cooldown, attacked)
+		var w = Weapons.LIST[game.weapon]
+		var clip = w.get("anim", "Sword_Attack")
+		if w.get("kind", "") == "combo":
+			clip = "Punch_Cross" if p.combo % 2 == 0 else "Punch_Jab"
+		if attacked or anim.assigned_animation != clip:
+			play(clip, false, p.cooldown, attacked)
+	elif p.blocking:
+		play("Push")
 	elif p.hurt_time > 0.75:
 		play("Hit_Chest", false)
 	elif not p.is_on_floor():
@@ -486,11 +525,7 @@ func _process(d):
 	blade.visible = false
 	swing.update(p, hero.position)
 	if held:
-		held.visible = p.slash <= 0
-		if held.visible:
-			Swing.fit(held, game.weapon)
-			# undo the size of the character model so the weapon keeps its length
-			held.scale /= held.get_parent().global_transform.basis.get_scale().y
+		hold_weapons(p)
 	blade.position = hero.position + Vector3(0, 0.28, 0.2) + Vector3(p.slash_dir.x, -p.slash_dir.y, 0) * 0.55
 	blade.rotation.z = -p.slash_dir.angle()
 	var aim_x = clamp(p.position.x / 100.0 + p.facing * 0.9, 4.2, game.end_x / 100.0 - 4.2)

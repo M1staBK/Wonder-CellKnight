@@ -10,6 +10,7 @@ var clock = 2.0
 var flash = 0.0
 var home_y = 0.0
 var reload = 2.0
+var shots = 0
 
 func _ready():
 	add_to_group("foe")
@@ -59,17 +60,19 @@ func _physics_process(d):
 		if reload <= 0:
 			reload = randf_range(2.4, 3.4)
 			var aim = (p.position + Vector2(0, -42) - centre()).normalized()
+			shots += 1
 			for angle in ([-0.25, 0.0, 0.25] if boss else [0.0]):
 				var bolt = preload("res://scripts/bolt.gd").new()
 				bolt.game = game
 				bolt.set_meta("bolt", true)
 				bolt.dir = aim.rotated(angle)
+				bolt.heavy = shots % 3 == 0 and angle == 0.0
 				bolt.position = centre()
 				game.world.add_child(bolt)
 			game.sfx("shoot", -6.0)
 	move_and_slide()
 	if centre().distance_to(p.position + Vector2(0, -28)) < size + 18:
-		p.hurt(position.x)
+		p.hurt(position.x, boss)
 	queue_redraw()
 
 func hit(amount, from_dir):

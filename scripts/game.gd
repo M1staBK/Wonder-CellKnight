@@ -37,7 +37,7 @@ func max_hp():
 
 func _ready():
 	RenderingServer.set_default_clear_color(Color("#6fd3ff"))
-	for pair in [["up", KEY_W], ["down", KEY_S], ["heal", KEY_L]]:
+	for pair in [["up", KEY_W], ["down", KEY_S], ["heal", KEY_L], ["block", KEY_I]]:
 		if not InputMap.has_action(pair[0]):
 			InputMap.add_action(pair[0])
 			var k = InputEventKey.new()
@@ -55,6 +55,7 @@ func _ready():
 	button(layer, "JUMP", Vector2(1165, 595), "jump", 72)
 	button(layer, "HIT", Vector2(1010, 645), "attack", 62)
 	button(layer, "DASH", Vector2(1185, 440), "dodge", 54)
+	button(layer, "BLOCK", Vector2(1040, 505), "block", 50)
 	button(layer, "HEAL", Vector2(875, 665), "heal", 46)
 	build()
 	add_child(preload("res://scripts/menu.gd").new())
@@ -132,7 +133,7 @@ func build():
 	checkpoints = [100.0]
 	block(-60, 0, 60, 720)
 	block(0, 600, 600, 200)
-	pickup(420, 5 + randi() % 3)
+	pickup(420, 5 + randi() % 2)
 	var x = 600.0
 	for i in 4 + level:
 		x += randf_range(110, 170)
