@@ -18,6 +18,8 @@ var hud
 var end_x = 0.0
 var checkpoints = []
 var over = false
+var view
+var shake = 0.0
 
 func sfx(id, volume = 0.0, keep = false):
 	var a = AudioStreamPlayer.new()
@@ -60,7 +62,7 @@ func _ready():
 	music.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	music.loop_end = int(music.get_length() * music.mix_rate)
 	sfx("music", -8.0, true)
-	var view = preload("res://scripts/view3d.gd").new()
+	view = preload("res://scripts/view3d.gd").new()
 	view.game = self
 	add_child(view)
 
@@ -74,8 +76,12 @@ func button(layer, text, at, action, radius):
 	layer.add_child(b)
 	var face = Node2D.new()
 	face.draw.connect(func():
-		face.draw_circle(Vector2.ZERO, radius, Color(1, 1, 1, 0.55) if b.is_pressed() else Color(0, 0, 0, 0.35))
-		face.draw_arc(Vector2.ZERO, radius - 3, 0, TAU, 48, Color(1, 1, 1, 0.7), 4, true))
+		var sink = Vector2(0, 7 if b.is_pressed() else 0)
+		face.draw_circle(Vector2(0, 10), radius, Color(0, 0, 0, 0.35))
+		face.draw_circle(Vector2(0, 7), radius, Color("#1b1536", 0.85))
+		face.draw_circle(sink, radius, Color("#6a5acd", 0.95 if b.is_pressed() else 0.75))
+		face.draw_circle(sink + Vector2(0, -radius * 0.25), radius * 0.68, Color(1, 1, 1, 0.14))
+		face.draw_arc(sink, radius - 3, 0, TAU, 48, Color(1, 1, 1, 0.65), 4, true))
 	b.add_child(face)
 	b.pressed.connect(face.queue_redraw)
 	b.released.connect(face.queue_redraw)

@@ -135,6 +135,7 @@ func hurt(from_x):
 		return
 	hp -= 1
 	game.sfx("hurt")
+	game.shake = 0.2
 	hurt_time = 1.0
 	lock = 0.2
 	velocity = Vector2(sign(position.x - from_x) * 300.0, -320.0)

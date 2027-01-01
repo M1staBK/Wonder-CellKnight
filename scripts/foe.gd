@@ -60,6 +60,9 @@ func hit(amount, from_dir):
 	hp -= amount
 	flash = 0.12
 	game.sfx("hit")
+	var at = centre()
+	game.view.burst(Vector3(at.x / 100.0, -at.y / 100.0, 0.5), Color("#ffe08a"), 40 if hp <= 0 else 14)
+	game.shake = 0.16 if hp <= 0 else 0.07
 	if hp <= 0:
 		game.killed(self)
 		queue_free()

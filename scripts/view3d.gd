@@ -44,6 +44,17 @@ func _ready():
 	env.fog_enabled = true
 	env.fog_light_color = Color("#7fa8c8")
 	env.fog_density = 0.012
+	# drifting pollen in front of the scenery
+	var motes = burst(Vector3.ZERO, Color("#fff2a8"), 60, false)
+	motes.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	motes.emission_box_extents = Vector3(9, 4, 1.5)
+	motes.lifetime = 6.0
+	motes.preprocess = 6.0
+	motes.gravity = Vector3(-0.08, 0.03, 0)
+	motes.initial_velocity_max = 0.15
+	remove_child(motes)
+	camera.add_child(motes)
+	motes.position = Vector3(0, 0, -10)
 	# far towers and cliffs, middle rocks, near trees
 	for i in 20:
 		prop(self, "RockPlatform_Tall" if i % 4 else "Tower", Vector3(i * 11.0 - 20.0, -15.0, -28.0), Vector3(7.0, randf_range(9.0, 14.0), 3.0))
@@ -306,6 +317,32 @@ func animate_foe(player, foe):
 					player.play(n, 0.1)
 				return
 
+# glowing specks: a one-off spray for hits, or a steady drift
+func burst(at, colour, count = 18, once = true):
+	var fx = CPUParticles3D.new()
+	var dot = SphereMesh.new()
+	dot.radius = 0.035
+	dot.height = 0.07
+	var m = StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = colour
+	dot.material = m
+	fx.mesh = dot
+	fx.amount = count
+	fx.position = at
+	fx.spread = 180.0
+	fx.lifetime = 0.45
+	fx.one_shot = once
+	fx.explosiveness = 1.0 if once else 0.0
+	fx.initial_velocity_min = 1.5 if once else 0.0
+	fx.initial_velocity_max = 4.0
+	fx.gravity = Vector3(0, -9, 0)
+	add_child(fx)
+	fx.emitting = true
+	if once:
+		get_tree().create_timer(0.8).timeout.connect(fx.queue_free)
+	return fx
+
 # soft round shadow on whatever ground is below
 func drop_shadow(id, node, radius):
 	if not shadows.has(id):
@@ -388,3 +425,6 @@ func _process(d):
 	blade.rotation.z = -p.slash_dir.angle()
 	camera.position = camera.position.lerp(Vector3(game.camera.position.x / 100.0, -2.9, 11.4), 1.0 - exp(-d * 6.0))
 	camera.rotation.x = -0.035
+	game.shake = move_toward(game.shake, 0.0, d * 0.6)
+	camera.h_offset = randf_range(-1.0, 1.0) * game.shake
+	camera.v_offset = randf_range(-1.0, 1.0) * game.shake
