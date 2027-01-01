@@ -9,6 +9,8 @@ var hero
 var blade
 var anim
 var last_cooldown = 0.0
+var source_skeleton
+var followers = []
 var feet = []
 var time = 0.0
 
@@ -41,6 +43,33 @@ func _ready():
 	for i in 40:
 		var r = randf_range(1.5, 3.5)
 		ball(self, Vector3(i * 3.5, -7.0, -6.0 - (i % 3) * 2.0), r, mat("#3fae6a", 0.9, 4.0))
+
+	for i in 24:
+		prop(self, "Cloud_%d" % (1 + i % 2), Vector3(i * 4.0, randf_range(-2.0, 0.0), -8.0), Vector3(2.2, 0.9, 1.0))
+		prop(self, "Tree" if i % 3 else "Tree_Fruit", Vector3(i * 4.0 + 2.0, -6.0, -3.5), Vector3(1.6, 2.6, 1.6))
+
+# places a platformer kit piece, stretched to dims, base centre at the given point
+func prop(parent, id, at, dims):
+	var model = load("res://assets/models/kit/%s.gltf" % id).instantiate()
+	var b = bounds(model)
+	var k = dims / b.size.max(Vector3.ONE * 0.01)
+	model.scale = k
+	model.position = at - Vector3(b.get_center().x, b.position.y, b.get_center().z) * k
+	parent.add_child(model)
+
+func bounds(model):
+	var total = AABB()
+	var first = true
+	for m in model.find_children("*", "MeshInstance3D", true, false):
+		var xf = m.transform
+		var n = m.get_parent()
+		while n != model:
+			xf = n.transform * xf
+			n = n.get_parent()
+		var b = xf * m.get_aabb()
+		total = b if first else total.merge(b)
+		first = false
+	return total
 
 func mat(hex, rough = 0.7, bump = 2.0, metal = 0.0):
 	var key = hex + str(rough) + str(bump) + str(metal)
@@ -95,19 +124,11 @@ func box(parent, at, dims, m):
 func load_model(id, height):
 	var path = "res://assets/models/%s.glb" % id
 	if not ResourceLoader.exists(path):
+		path = "res://assets/models/%s.gltf" % id
+	if not ResourceLoader.exists(path):
 		return null
 	var model = load(path).instantiate()
-	var total = AABB()
-	var first = true
-	for m in model.find_children("*", "MeshInstance3D", true, false):
-		var xf = m.transform
-		var n = m.get_parent()
-		while n != model:
-			xf = n.transform * xf
-			n = n.get_parent()
-		var b = xf * m.get_aabb()
-		total = b if first else total.merge(b)
-		first = false
+	var total = bounds(model)
 	var k = height / max(total.size.y, 0.01)
 	model.scale = Vector3.ONE * k
 	model.position = -Vector3(total.get_center().x, total.position.y, total.get_center().z) * k
@@ -115,23 +136,40 @@ func load_model(id, height):
 	wrap.add_child(model)
 	return wrap
 
+func variant(src):
+	var id = src.get_instance_id()
+	if src.boss:
+		return ["boss", "boss1", "boss2"][(game.level - 1) % 3]
+	if src.flying:
+		return ["flyer", "flyer1", "flyer2"][id % 3]
+	return ["walker", "walker1", "walker2", "walker3"][id % 4]
+
 func make(src):
 	var root = Node3D.new()
 	add_child(root)
 	if src is StaticBody2D:
 		var s = src.get_meta("size") / 100.0
-		box(root, Vector3(s.x / 2, -s.y / 2, 0), Vector3(s.x, s.y, 1.6), mat("#b9703f", 0.95, 6.0))
-		for i in int(s.x * 1.5):
-			var x = randf_range(0.1, max(0.2, s.x - 0.1))
-			ball(root, Vector3(x, 0.02, -0.6), randf_range(0.08, 0.16), mat("#3fae6a", 0.9, 4.0))
-			if i % 3 == 0:
-				ball(root, Vector3(x, 0.2, -0.55), 0.06, mat("#ffe14d", 0.4, 0.5))
-		box(root, Vector3(s.x / 2, -0.08, 0), Vector3(s.x + 0.08, 0.18, 1.72), mat("#62d64b", 0.8, 8.0))
+		var count = int(max(1.0, round(s.x)))
+		var w = s.x / count
+		var top = min(s.y, 1.0)
+		for i in count:
+			var x = (i + 0.5) * w
+			prop(root, "Cube_Grass_Single", Vector3(x, -top, 0), Vector3(w, top, 1.6))
+			if s.y > top:
+				prop(root, "Cube_Dirt_Single", Vector3(x, -s.y, 0), Vector3(w, s.y - top, 1.6))
+			if s.x > 1.0 and randf() < 0.45:
+				var deco = ["Bush", "Rock_1", "Grass_1", "Plant_Large", "Fence_1", "Chest"].pick_random()
+				prop(root, deco, Vector3(x, 0, -0.55), Vector3(0.45, 0.4, 0.4))
+		if s.x > 10.0:
+			prop(root, "Goal_Flag", Vector3(s.x - 0.8, 0, -0.5), Vector3(0.7, 2.0, 0.3))
 	else:
 		var r = src.size / 100.0
-		var made = load_model("boss" if src.boss else ("flyer" if src.flying else "walker"), r * 2.3)
+		var made = load_model(variant(src), r * 2.3)
 		if made:
 			root.add_child(made)
+			var players = made.find_children("*", "AnimationPlayer", true, false)
+			if players:
+				root.set_meta("anim", players[0])
 			return root
 		var col = "#a566e8" if src.boss else ("#ffb03a" if src.flying else "#ff6f91")
 		ball(root, Vector3(0, r, 0), r, mat(col, 0.35, 3.0))
@@ -155,6 +193,7 @@ func make_hero():
 		var players = made.find_children("*", "AnimationPlayer", true, false)
 		if players:
 			anim = players[0]
+			dress(made.get_child(0))
 		return
 	var body = CapsuleMesh.new()
 	body.radius = 0.17
@@ -166,6 +205,39 @@ func make_hero():
 	cape.rotation.z = -0.5
 	for side in [-1, 1]:
 		feet.append(ball(hero, Vector3(0, 0.04, side * 0.11), 0.09, mat("#2b2150", 0.5)))
+
+# the hidden mannequin plays the clips; the outfit and face copy its bones
+func dress(body):
+	source_skeleton = body.find_children("*", "Skeleton3D", true, false)[0]
+	for m in body.find_children("*", "MeshInstance3D", true, false):
+		m.visible = false
+	for file in ["outfit.gltf", "face.glb"]:
+		var extra = load("res://assets/models/" + file).instantiate()
+		extra.transform = body.transform
+		body.get_parent().add_child(extra)
+		if file == "face.glb":
+			for m in extra.find_children("*", "MeshInstance3D", true, false):
+				m.visible = "Eye" in String(m.name)
+		followers.append(extra.find_children("*", "Skeleton3D", true, false)[0])
+	var hand = BoneAttachment3D.new()
+	followers[0].add_child(hand)
+	hand.bone_name = "hand_r"
+	var sword = MeshInstance3D.new()
+	sword.mesh = load("res://assets/models/Sword.obj")
+	sword.scale = Vector3.ONE * 0.16
+	sword.rotation.x = PI / 2
+	hand.add_child(sword)
+
+func follow_bones():
+	for skeleton in followers:
+		for i in skeleton.get_bone_count():
+			var bone = skeleton.get_bone_name(i)
+			var j = source_skeleton.find_bone(bone)
+			if j < 0:
+				continue
+			skeleton.set_bone_pose_rotation(i, source_skeleton.get_bone_pose_rotation(j))
+			if bone == "root" or bone == "pelvis":
+				skeleton.set_bone_pose_position(i, source_skeleton.get_bone_pose_position(j))
 
 # finds a clip whether or not the importer kept the "_Loop" suffix
 func play(clip, loop = true, length = 0.0, restart = false):
@@ -200,6 +272,19 @@ func animate(p):
 	else:
 		play("Idle")
 
+func animate_foe(player, foe):
+	var wanted = ["Walk", "Flying_Idle", "Jump_Idle"]
+	if foe.flash > 0:
+		wanted = ["HitReact", "HitRecieve"]
+	elif foe.flying or (foe.boss and not foe.is_on_floor()):
+		wanted = ["Flying_Idle", "Jump_Idle", "Jump"]
+	for clip in wanted:
+		if player.has_animation(clip):
+			if player.assigned_animation != clip:
+				player.get_animation(clip).loop_mode = Animation.LOOP_NONE if foe.flash > 0 else Animation.LOOP_LINEAR
+				player.play(clip, 0.1)
+			return
+
 func to3(p):
 	return Vector3(p.x / 100.0, -p.y / 100.0, 0)
 
@@ -218,6 +303,9 @@ func _process(d):
 		if node is CharacterBody2D:
 			var wob = sin(time * 7.0 + id % 10) * 0.06
 			model.scale = Vector3(1.0 - wob, 1.0 + wob, 1.0 - wob)
+			if model.has_meta("anim"):
+				model.scale = Vector3.ONE
+				animate_foe(model.get_meta("anim"), node)
 			model.rotation.y = lerp_angle(model.rotation.y, clamp((game.player.position.x - node.position.x) / 300.0, -0.6, 0.6), 0.1)
 	for id in models.keys():
 		if not is_instance_id_valid(id) or instance_from_id(id).get_parent() != game.world:
@@ -239,7 +327,8 @@ func _process(d):
 		hero.scale = Vector3.ONE
 		hero.rotation.z = 0.0
 		animate(p)
-	blade.visible = p.slash > 0
+		follow_bones()
+	blade.visible = p.slash > 0 and not anim
 	blade.position = hero.position + Vector3(0, 0.28, 0.2) + Vector3(p.slash_dir.x, -p.slash_dir.y, 0) * 0.55
 	blade.rotation.z = -p.slash_dir.angle()
 	camera.position = camera.position.lerp(Vector3(game.camera.position.x / 100.0, -2.9, 11.4), 1.0 - exp(-d * 6.0))
