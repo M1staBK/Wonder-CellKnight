@@ -39,33 +39,39 @@ func _ready():
 	hud.add_theme_color_override("font_outline_color", Color("#2b2150"))
 	hud.add_theme_constant_override("outline_size", 10)
 	layer.add_child(hud)
-	button(layer, "<", Vector2(90, 620), "move_left")
-	button(layer, ">", Vector2(270, 620), "move_right")
-	button(layer, "UP", Vector2(180, 530), "up")
-	button(layer, "DOWN", Vector2(180, 660), "down")
-	button(layer, "JUMP", Vector2(1180, 620), "jump")
-	button(layer, "HIT", Vector2(1055, 650), "attack")
-	button(layer, "DASH", Vector2(1180, 495), "dodge")
-	button(layer, "HEAL", Vector2(940, 660), "heal")
+	layer.add_child(preload("res://scripts/joystick.gd").new())
+	button(layer, "JUMP", Vector2(1165, 595), "jump", 72)
+	button(layer, "HIT", Vector2(1010, 645), "attack", 62)
+	button(layer, "DASH", Vector2(1185, 440), "dodge", 54)
+	button(layer, "HEAL", Vector2(875, 665), "heal", 46)
 	build()
 	var view = preload("res://scripts/view3d.gd").new()
 	view.game = self
 	add_child(view)
 
-func button(layer, text, at, action):
+func button(layer, text, at, action, radius):
 	var b = TouchScreenButton.new()
 	var s = CircleShape2D.new()
-	s.radius = 56
+	s.radius = radius
 	b.shape = s
 	b.position = at
 	b.action = action
 	layer.add_child(b)
+	var face = Node2D.new()
+	face.draw.connect(func():
+		face.draw_circle(Vector2.ZERO, radius, Color(1, 1, 1, 0.55) if b.is_pressed() else Color(0, 0, 0, 0.35))
+		face.draw_arc(Vector2.ZERO, radius - 3, 0, TAU, 48, Color(1, 1, 1, 0.7), 4, true))
+	b.add_child(face)
+	b.pressed.connect(face.queue_redraw)
+	b.released.connect(face.queue_redraw)
 	var l = Label.new()
 	l.text = text
-	l.size = Vector2(100, 40)
-	l.position = Vector2(-50, -20)
+	l.size = Vector2(120, 40)
+	l.position = Vector2(-60, -20)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_font_size_override("font_size", 26)
+	l.add_theme_font_size_override("font_size", 24)
+	l.add_theme_constant_override("outline_size", 6)
+	l.add_theme_color_override("font_outline_color", Color.BLACK)
 	b.add_child(l)
 
 func block(x, y, w, h):

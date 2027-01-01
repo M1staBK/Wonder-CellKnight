@@ -11,22 +11,27 @@ var anim
 var last_cooldown = 0.0
 var source_skeleton
 var followers = []
+var shadows = {}
 var feet = []
 var time = 0.0
 
 func _ready():
 	var env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("#6fd3ff")
+	env.background_color = Color("#4b86b8")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("#cfe8ff")
-	env.ambient_light_energy = 0.6
+	env.ambient_light_energy = 0.35
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	var we = WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 	var sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-45, -30, 0)
 	sun.shadow_enabled = true
+	sun.light_energy = 0.75
+	sun.directional_shadow_max_distance = 30.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	add_child(sun)
 	camera = Camera3D.new()
 	camera.fov = 35
@@ -34,19 +39,17 @@ func _ready():
 	camera.make_current()
 	get_viewport().msaa_3d = Viewport.MSAA_2X
 	env.fog_enabled = true
-	env.fog_light_color = Color("#bfe9ff")
+	env.fog_light_color = Color("#7fa8c8")
 	env.fog_density = 0.012
+	# far towers and cliffs, middle rocks, near trees
+	for i in 20:
+		prop(self, "RockPlatform_Tall" if i % 4 else "Tower", Vector3(i * 11.0 - 20.0, -15.0, -28.0), Vector3(7.0, randf_range(9.0, 14.0), 3.0))
 	for i in 30:
-		var at = Vector3(i * 4.5 + randf(), randf_range(-1.6, 0.0), -9.0 - randf() * 5.0)
-		for j in 3:
-			ball(self, at + Vector3(j * 0.6, 0.2 if j == 1 else 0.0, 0), 0.55, mat("#ffffff", 1.0, 0.5))
-	for i in 40:
-		var r = randf_range(1.5, 3.5)
-		ball(self, Vector3(i * 3.5, -7.0, -6.0 - (i % 3) * 2.0), r, mat("#3fae6a", 0.9, 4.0))
-
-	for i in 24:
-		prop(self, "Cloud_%d" % (1 + i % 2), Vector3(i * 4.0, randf_range(-2.0, 0.0), -8.0), Vector3(2.2, 0.9, 1.0))
-		prop(self, "Tree" if i % 3 else "Tree_Fruit", Vector3(i * 4.0 + 2.0, -6.0, -3.5), Vector3(1.6, 2.6, 1.6))
+		prop(self, "RockPlatforms_Large", Vector3(i * 7.0 - 10.0, randf_range(-11.0, -9.5), -15.0), Vector3(5.5, randf_range(3.0, 5.5), 2.0))
+	for i in 60:
+		prop(self, "Tree" if i % 3 else "Tree_Fruit", Vector3(i * 3.4 - 8.0, -7.2, randf_range(-6.0, -4.0)), Vector3(1.6, randf_range(2.2, 3.4), 1.6))
+	for i in 30:
+		prop(self, "Cloud_%d" % (1 + i % 2), Vector3(i * 6.0 - 10.0, randf_range(-2.0, 1.5), -21.0), Vector3(3.5, 1.4, 1.0))
 
 # places a platformer kit piece, stretched to dims, base centre at the given point
 func prop(parent, id, at, dims):
@@ -279,11 +282,30 @@ func animate_foe(player, foe):
 	elif foe.flying or (foe.boss and not foe.is_on_floor()):
 		wanted = ["Flying_Idle", "Jump_Idle", "Jump"]
 	for clip in wanted:
-		if player.has_animation(clip):
-			if player.assigned_animation != clip:
-				player.get_animation(clip).loop_mode = Animation.LOOP_NONE if foe.flash > 0 else Animation.LOOP_LINEAR
-				player.play(clip, 0.1)
-			return
+		for n in player.get_animation_list():
+			if String(n).get_slice("|", String(n).get_slice_count("|") - 1) == clip:
+				if player.assigned_animation != n:
+					player.get_animation(n).loop_mode = Animation.LOOP_NONE if foe.flash > 0 else Animation.LOOP_LINEAR
+					player.play(n, 0.1)
+				return
+
+# soft round shadow on whatever ground is below
+func drop_shadow(id, node, radius):
+	if not shadows.has(id):
+		var disc = CylinderMesh.new()
+		disc.top_radius = radius
+		disc.bottom_radius = radius
+		disc.height = 0.01
+		var m = StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_color = Color(0, 0, 0, 0.45)
+		shadows[id] = part(self, disc, Vector3.ZERO, m)
+	var q = PhysicsRayQueryParameters2D.create(node.position + Vector2(0, -6), node.position + Vector2(0, 500), 1)
+	var hit = game.get_world_2d().direct_space_state.intersect_ray(q)
+	shadows[id].visible = not hit.is_empty()
+	if hit:
+		shadows[id].position = Vector3(node.position.x / 100.0, -hit.position.y / 100.0 + 0.02, 0.1)
 
 func to3(p):
 	return Vector3(p.x / 100.0, -p.y / 100.0, 0)
@@ -301,18 +323,23 @@ func _process(d):
 		var model = models[id]
 		model.position = model.position.lerp(to3(node.position), follow)
 		if node is CharacterBody2D:
-			var wob = sin(time * 7.0 + id % 10) * 0.06
-			model.scale = Vector3(1.0 - wob, 1.0 + wob, 1.0 - wob)
+			var heading = node.velocity.x
+			if abs(heading) < 5:
+				heading = game.player.position.x - node.position.x
+			model.rotation.y = lerp_angle(model.rotation.y, 1.35 if heading > 0 else -1.35, 0.2)
 			if model.has_meta("anim"):
-				model.scale = Vector3.ONE
 				animate_foe(model.get_meta("anim"), node)
-			model.rotation.y = lerp_angle(model.rotation.y, clamp((game.player.position.x - node.position.x) / 300.0, -0.6, 0.6), 0.1)
+			drop_shadow(id, node, node.size / 90.0)
 	for id in models.keys():
 		if not is_instance_id_valid(id) or instance_from_id(id).get_parent() != game.world:
 			models[id].queue_free()
 			models.erase(id)
+			if shadows.has(id):
+				shadows[id].queue_free()
+				shadows.erase(id)
 	var p = game.player
 	hero.position = hero.position.lerp(to3(p.position), follow)
+	drop_shadow(0, p, 0.25)
 	var run = clamp(abs(p.velocity.x) / 330.0, 0.0, 1.0) if p.is_on_floor() else 0.0
 	for i in feet.size():
 		var step = sin(time * 18.0 + i * PI) * run

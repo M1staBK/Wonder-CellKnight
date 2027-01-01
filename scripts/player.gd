@@ -90,9 +90,6 @@ func attack():
 		if f.hp > 0 and f.centre().distance_to(centre) < 42 + f.size:
 			f.hit(power, facing)
 			soul = min(soul + 1, 9)
-			if slash_dir == Vector2.DOWN:
-				velocity.y = -560.0
-				dash_ready = true
 
 func hurt(from_x):
 	if hurt_time > 0 or hp <= 0:
