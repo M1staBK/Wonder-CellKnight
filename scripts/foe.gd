@@ -9,6 +9,7 @@ var dir = -1
 var clock = 2.0
 var flash = 0.0
 var home_y = 0.0
+var reload = 2.0
 
 func _ready():
 	add_to_group("foe")
@@ -51,6 +52,21 @@ func _physics_process(d):
 			if is_on_wall() or (is_on_floor() and get_world_2d().direct_space_state.intersect_ray(q).is_empty()):
 				dir = -dir
 			velocity.x = dir * 80.0
+	# shoot when the hero is in range; the enemy swells just before firing
+	var gap = p.position.distance_to(position)
+	if gap < 460 and gap > 90:
+		reload -= d
+		if reload <= 0:
+			reload = randf_range(2.4, 3.4)
+			var aim = (p.position + Vector2(0, -42) - centre()).normalized()
+			for angle in ([-0.25, 0.0, 0.25] if boss else [0.0]):
+				var bolt = preload("res://scripts/bolt.gd").new()
+				bolt.game = game
+				bolt.set_meta("bolt", true)
+				bolt.dir = aim.rotated(angle)
+				bolt.position = centre()
+				game.world.add_child(bolt)
+			game.sfx("shoot", -6.0)
 	move_and_slide()
 	if centre().distance_to(p.position + Vector2(0, -28)) < size + 18:
 		p.hurt(position.x)

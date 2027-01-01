@@ -213,6 +213,14 @@ func variant(src):
 func make(src):
 	var root = Node3D.new()
 	add_child(root)
+	if src.has_meta("bolt"):
+		var glow = StandardMaterial3D.new()
+		glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		glow.albedo_color = Color("#ff4fd8")
+		ball(root, Vector3.ZERO, 0.11, glow)
+		lamp(root, Vector3(0, 0, 0.3), Color("#ff4fd8"), 1.0, 1.2)
+		root.position = to3(src.position)
+		return root
 	if src.has_meta("arrow"):
 		var shaft = MeshInstance3D.new()
 		shaft.mesh = load("res://assets/models/Arrow.obj")
@@ -233,11 +241,13 @@ func make(src):
 		var count = int(max(1.0, round(s.x)))
 		var w = s.x / count
 		var top = min(s.y, 1.0)
+		box(root, Vector3(s.x / 2, -(s.y + 0.12) / 2, -0.05), Vector3(s.x, s.y - 0.12, 1.4), mat("#a8603c", 0.95, 3.0))
+		box(root, Vector3(s.x / 2, -0.16, -0.03), Vector3(s.x, 0.22, 1.5), mat("#8fc63f", 0.9, 3.0))
 		for i in count:
 			var x = (i + 0.5) * w
-			prop(root, "Cube_Grass_Single", Vector3(x, -top, 0), Vector3(w, top, 1.6))
+			prop(root, "Cube_Grass_Single", Vector3(x, -top, 0), Vector3(w * 1.09, top, 1.6))
 			if s.y > top:
-				prop(root, "Cube_Dirt_Single", Vector3(x, -s.y, 0), Vector3(w, s.y - top, 1.6))
+				prop(root, "Cube_Dirt_Single", Vector3(x, -s.y, 0), Vector3(w * 1.09, s.y - top, 1.6))
 			if s.x > 1.0 and randf() < 0.45:
 				var deco = ["Bush", "Rock_1", "Grass_1", "Plant_Large", "Fence_1", "Chest"].pick_random()
 				prop(root, deco, Vector3(x, 0, -0.55), Vector3(0.45, 0.4, 0.4))
@@ -354,7 +364,9 @@ func animate(p):
 	elif not p.is_on_floor():
 		play("Jump")
 	elif p.heal_hold > 0:
-		play("Crouch_Idle")
+		play("Spell_Simple_Idle")
+	elif p.crouch:
+		play("Crouch_Fwd" if abs(p.velocity.x) > 30 else "Crouch_Idle")
 	elif abs(p.velocity.x) > 30:
 		play("Sprint")
 	else:
@@ -444,6 +456,7 @@ func _process(d):
 			model.rotation.y = lerp_angle(model.rotation.y, 1.35 if heading > 0 else -1.35, 0.2)
 			if model.has_meta("anim"):
 				animate_foe(model.get_meta("anim"), node)
+			model.scale = Vector3.ONE * (1.25 if node.reload < 0.4 else 1.0)
 			drop_shadow(id, node, node.size / 90.0)
 	for id in models.keys():
 		if not is_instance_id_valid(id) or instance_from_id(id).get_parent() != game.world:

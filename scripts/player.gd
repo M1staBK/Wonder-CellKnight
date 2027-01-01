@@ -2,6 +2,7 @@ extends CharacterBody2D
 
 const Weapons = preload("res://scripts/weapons.gd")
 var struck = []
+var crouch = false
 var combo = 0
 var combo_time = 0.0
 
@@ -46,9 +47,10 @@ func _physics_process(d):
 		dash_ready = true
 	if Input.is_action_just_pressed("jump"):
 		buffer = 0.12
+	crouch = is_on_floor() and Input.is_action_pressed("down")
 	var wall = is_on_wall() and not is_on_floor() and axis != 0
 	if lock <= 0:
-		velocity.x = move_toward(velocity.x, axis * 330.0, (3200.0 if is_on_floor() else 2400.0) * d)
+		velocity.x = move_toward(velocity.x, axis * (130.0 if crouch else 330.0), (3200.0 if is_on_floor() else 2400.0) * d)
 	velocity.y = min(velocity.y + 1600.0 * d, 140.0 if wall else 900.0)
 	if buffer > 0 and coyote > 0:
 		velocity.y = -640.0
