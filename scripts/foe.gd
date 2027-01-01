@@ -59,6 +59,7 @@ func _physics_process(d):
 func hit(amount, from_dir):
 	hp -= amount
 	flash = 0.12
+	game.sfx("hit")
 	if hp <= 0:
 		game.killed(self)
 		queue_free()

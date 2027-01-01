@@ -19,6 +19,17 @@ var end_x = 0.0
 var checkpoints = []
 var over = false
 
+func sfx(id, volume = 0.0, keep = false):
+	var a = AudioStreamPlayer.new()
+	a.stream = load("res://assets/audio/%s.wav" % id)
+	a.volume_db = volume
+	if keep:
+		a.process_mode = Node.PROCESS_MODE_ALWAYS
+	else:
+		a.finished.connect(a.queue_free)
+	add_child(a)
+	a.play()
+
 func max_hp():
 	return 5 + bonus_hp
 
@@ -35,11 +46,8 @@ func _ready():
 	camera.make_current()
 	var layer = CanvasLayer.new()
 	add_child(layer)
-	hud = Label.new()
-	hud.position = Vector2(24, 16)
-	hud.add_theme_font_size_override("font_size", 28)
-	hud.add_theme_color_override("font_outline_color", Color("#2b2150"))
-	hud.add_theme_constant_override("outline_size", 10)
+	hud = preload("res://scripts/hud.gd").new()
+	hud.game = self
 	layer.add_child(hud)
 	layer.add_child(preload("res://scripts/joystick.gd").new())
 	button(layer, "JUMP", Vector2(1165, 595), "jump", 72)
@@ -47,6 +55,11 @@ func _ready():
 	button(layer, "DASH", Vector2(1185, 440), "dodge", 54)
 	button(layer, "HEAL", Vector2(875, 665), "heal", 46)
 	build()
+	add_child(preload("res://scripts/menu.gd").new())
+	var music = load("res://assets/audio/music.wav")
+	music.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	music.loop_end = int(music.get_length() * music.mix_rate)
+	sfx("music", -8.0, true)
 	var view = preload("res://scripts/view3d.gd").new()
 	view.game = self
 	add_child(view)
@@ -164,6 +177,7 @@ func killed(f):
 
 func lose():
 	over = true
+	sfx("die")
 	if cells >= 15:
 		cells -= 15
 		bonus_hp += 1
@@ -171,7 +185,7 @@ func lose():
 
 func _process(_d):
 	if over:
-		hud.text = "YOU FELL  -  tap JUMP to run again"
+		hud.queue_redraw()
 		if Input.is_action_just_pressed("jump"):
 			get_tree().reload_current_scene()
 		return
@@ -188,5 +202,6 @@ func _process(_d):
 		if n.has_meta("weapon") and not n.is_queued_for_deletion() and n.position.distance_to(player.position + Vector2(0, -38)) < 45:
 			weapon = n.get_meta("weapon")
 			n.queue_free()
+			sfx("pickup")
 	camera.position = Vector2(clamp(player.position.x + player.facing * 90, 640, end_x - 640), 360)
-	hud.text = "HP %d/%d   SOUL %d/9   CELLS %d   STAGE %d   %s" % [player.hp, max_hp(), player.soul, cells, level, Weapons.LIST[weapon].name]
+	hud.queue_redraw()

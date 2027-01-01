@@ -52,17 +52,20 @@ func _physics_process(d):
 	velocity.y = min(velocity.y + 1600.0 * d, 140.0 if wall else 900.0)
 	if buffer > 0 and coyote > 0:
 		velocity.y = -640.0
+		game.sfx("jump", -6.0)
 		buffer = 0.0
 		coyote = 0.0
 	elif buffer > 0 and wall:
 		velocity = Vector2(get_wall_normal().x * 360.0, -600.0)
 		lock = 0.16
+		game.sfx("jump", -6.0)
 		buffer = 0.0
 		dash_ready = true
 	if Input.is_action_just_released("jump") and velocity.y < -200:
 		velocity.y *= 0.45
 	if Input.is_action_just_pressed("dodge") and dash_ready and dash <= 0:
 		dash = 0.18
+		game.sfx("dash")
 		dash_ready = false
 		hurt_time = max(hurt_time, 0.22)
 	if dash > 0:
@@ -75,6 +78,7 @@ func _physics_process(d):
 		heal_hold += d
 		if heal_hold > 0.7:
 			hp += 1
+			game.sfx("heal")
 			soul -= 3
 			heal_hold = 0.0
 	else:
@@ -87,6 +91,7 @@ func attack():
 	var w = Weapons.LIST[game.weapon]
 	cooldown = w.time + 0.05
 	slash = w.time
+	game.sfx("swing", -4.0)
 	struck = []
 	slash_dir = Vector2(facing, 0)
 	if Input.is_action_pressed("up"):
@@ -129,6 +134,7 @@ func hurt(from_x):
 	if hurt_time > 0 or hp <= 0:
 		return
 	hp -= 1
+	game.sfx("hurt")
 	hurt_time = 1.0
 	lock = 0.2
 	velocity = Vector2(sign(position.x - from_x) * 300.0, -320.0)
