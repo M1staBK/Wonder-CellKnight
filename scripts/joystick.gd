@@ -1,7 +1,7 @@
 extends Node2D
 
-const CENTRE = Vector2(180, 545)
-const RADIUS = 105.0
+const CENTRE = Vector2(160, 575)
+const RADIUS = 90.0
 var finger = -1
 var knob = Vector2.ZERO
 
@@ -34,6 +34,6 @@ func _exit_tree():
 	move(CENTRE)
 
 func _draw():
-	draw_circle(CENTRE, RADIUS, Color(0, 0, 0, 0.3))
+	draw_circle(CENTRE, RADIUS, Color(0, 0, 0, 0.18))
 	draw_arc(CENTRE, RADIUS, 0, TAU, 48, Color(1, 1, 1, 0.5), 4, true)
-	draw_circle(CENTRE + knob * RADIUS * 0.7, 46, Color(1, 1, 1, 0.75))
+	draw_circle(CENTRE + knob * RADIUS * 0.7, 38, Color(1, 1, 1, 0.5))

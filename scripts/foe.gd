@@ -63,6 +63,8 @@ func hit(amount, from_dir):
 	var at = centre()
 	game.view.burst(Vector3(at.x / 100.0, -at.y / 100.0, 0.5), Color("#ffe08a"), 40 if hp <= 0 else 14)
 	game.shake = 0.16 if hp <= 0 else 0.07
+	Engine.time_scale = 0.08
+	game.get_tree().create_timer(0.09 if hp <= 0 else 0.05, true, false, true).timeout.connect(func(): Engine.time_scale = 1.0)
 	if hp <= 0:
 		game.killed(self)
 		queue_free()

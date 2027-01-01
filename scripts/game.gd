@@ -154,6 +154,9 @@ func build():
 				block(x + 370, 380, 150, 30)
 				foe(x + 440, 270, true)
 				foe(x + 320, 600)
+		foe(x + 160, 600)
+		if i > 1:
+			foe(x + 400, 250, true)
 		x += 640
 	x += 140
 	checkpoints.append(x + 60)

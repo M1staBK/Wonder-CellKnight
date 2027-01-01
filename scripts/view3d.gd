@@ -12,6 +12,11 @@ var last_cooldown = 0.0
 var source_skeleton
 var followers = []
 var shadows = {}
+var environment
+var light
+var veils = []
+var hero_light
+var theme_level = 1
 const Swing = preload("res://scripts/swing.gd")
 var swing
 var held
@@ -55,24 +60,68 @@ func _ready():
 	remove_child(motes)
 	camera.add_child(motes)
 	motes.position = Vector3(0, 0, -10)
-	# far towers and cliffs, middle rocks, near trees
-	for i in 20:
-		prop(self, "RockPlatform_Tall" if i % 4 else "Tower", Vector3(i * 11.0 - 20.0, -15.0, -28.0), Vector3(7.0, randf_range(9.0, 14.0), 3.0))
-	for i in 30:
-		prop(self, "RockPlatforms_Large", Vector3(i * 7.0 - 10.0, randf_range(-11.0, -9.5), -15.0), Vector3(5.5, randf_range(3.0, 5.5), 2.0))
-	for i in 60:
-		prop(self, "Tree" if i % 3 else "Tree_Fruit", Vector3(i * 3.4 - 8.0, -7.2, randf_range(-6.0, -4.0)), Vector3(1.6, randf_range(2.2, 3.4), 1.6))
-	for i in 30:
-		prop(self, "Cloud_%d" % (1 + i % 2), Vector3(i * 6.0 - 10.0, randf_range(-2.0, 1.5), -21.0), Vector3(3.5, 1.4, 1.0))
+	env.background_mode = Environment.BG_SKY
+	env.sky = Sky.new()
+	env.sky.sky_material = ProceduralSkyMaterial.new()
+	environment = env
+	light = sun
+	for i in 3:
+		var veil = StandardMaterial3D.new()
+		veil.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		veil.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		veils.append(veil)
+	# each layer is veiled in sky colour, so the play area stands out in front
+	for i in 14:
+		var x = i * 14.0 - 14.0 + randf_range(-4.0, 4.0)
+		prop(self, "Tower" if i % 3 == 0 else "RockPlatform_Tall", Vector3(x, -13.0, -24.0), Vector3(randf_range(3.0, 7.0), randf_range(7.0, 13.0), 3.0), veils[2])
+	for i in 24:
+		prop(self, "RockPlatforms_Large", Vector3(i * 8.0 - 10.0 + randf_range(-3.0, 3.0), randf_range(-10.5, -8.5), -13.0), Vector3(randf_range(3.0, 7.0), randf_range(2.0, 5.0), 2.0), veils[1])
+	var tx = -8.0
+	while tx < 190.0:
+		var tall = randf_range(1.2, 3.8)
+		prop(self, ["Tree", "Tree_Fruit", "Tree", "Bush", "Rock_1"].pick_random(), Vector3(tx, -6.8, randf_range(-5.0, -2.5)), Vector3(tall * 0.6, tall, tall * 0.6), veils[0])
+		tx += randf_range(1.5, 4.5)
+	hero_light = lamp(self, Vector3.ZERO, Color("#fff0d0"), 1.2, 2.5)
+	apply_theme(1)
+
+func apply_theme(level):
+	theme_level = level
+	# sky top, horizon, sunlight, ambient
+	var t = [["#1c1748", "#ff8a65", "#ffb27a", "#6a6fd0"], ["#070b22", "#2f6f9e", "#9fc4ff", "#3d4a9a"], ["#2a0c22", "#e0503a", "#ff8a50", "#8a4a78"]][(level - 1) % 3]
+	var sky = environment.sky.sky_material
+	sky.sky_top_color = Color(t[0])
+	sky.sky_horizon_color = Color(t[1])
+	sky.ground_horizon_color = Color(t[1])
+	sky.ground_bottom_color = Color(t[0])
+	light.light_color = Color(t[2])
+	light.light_energy = 0.9
+	environment.ambient_light_color = Color(t[3])
+	environment.ambient_light_energy = 0.55
+	environment.fog_enabled = false
+	for i in 3:
+		veils[i].albedo_color = Color(Color(t[0]).lerp(Color(t[1]), 0.35), [0.35, 0.6, 0.78][i])
+
+func lamp(parent, at, colour, energy, reach):
+	var o = OmniLight3D.new()
+	o.position = at
+	o.light_color = colour
+	o.light_energy = energy
+	o.omni_range = reach
+	parent.add_child(o)
+	return o
 
 # places a platformer kit piece, stretched to dims, base centre at the given point
-func prop(parent, id, at, dims):
+func prop(parent, id, at, dims, veil = null):
 	var model = load("res://assets/models/kit/%s.gltf" % id).instantiate()
 	var b = bounds(model)
 	var k = dims / b.size.max(Vector3.ONE * 0.01)
 	model.scale = k
 	model.position = at - Vector3(b.get_center().x, b.position.y, b.get_center().z) * k
 	parent.add_child(model)
+	if veil:
+		for m in model.find_children("*", "MeshInstance3D", true, false):
+			m.material_overlay = veil
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func bounds(model):
 	var total = AABB()
@@ -192,11 +241,19 @@ func make(src):
 			if s.x > 1.0 and randf() < 0.45:
 				var deco = ["Bush", "Rock_1", "Grass_1", "Plant_Large", "Fence_1", "Chest"].pick_random()
 				prop(root, deco, Vector3(x, 0, -0.55), Vector3(0.45, 0.4, 0.4))
+		if s.x > 5.0:
+			var at = Vector3(s.x * 0.5, 0.0, -0.75)
+			box(root, at + Vector3(0, 0.55, 0), Vector3(0.07, 1.1, 0.07), mat("#3a2a3f"))
+			var glow = StandardMaterial3D.new()
+			glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			glow.albedo_color = Color("#ffd27a")
+			ball(root, at + Vector3(0, 1.2, 0), 0.13, glow)
+			lamp(root, at + Vector3(0, 1.2, 0.5), Color("#ffae4a"), 2.0, 3.2)
 		if s.x > 10.0:
 			prop(root, "Goal_Flag", Vector3(s.x - 0.8, 0, -0.5), Vector3(0.7, 2.0, 0.3))
 	else:
 		var r = src.size / 100.0
-		var made = load_model(variant(src), r * 2.3)
+		var made = load_model(variant(src), r * 3.1)
 		if made:
 			root.add_child(made)
 			var players = made.find_children("*", "AnimationPlayer", true, false)
@@ -218,7 +275,7 @@ func make_hero():
 	hero = Node3D.new()
 	add_child(hero)
 	blade = box(self, Vector3.ZERO, Vector3(0.75, 0.09, 0.09), mat("#dfe8ff", 0.15, 1.0, 1.0))
-	var made = load_model("hero", 0.75)
+	var made = load_model("hero", 1.0)
 	if made:
 		made.rotation.y = PI / 2
 		hero.add_child(made)
@@ -423,7 +480,12 @@ func _process(d):
 			held.scale /= held.get_parent().global_transform.basis.get_scale().y
 	blade.position = hero.position + Vector3(0, 0.28, 0.2) + Vector3(p.slash_dir.x, -p.slash_dir.y, 0) * 0.55
 	blade.rotation.z = -p.slash_dir.angle()
-	camera.position = camera.position.lerp(Vector3(game.camera.position.x / 100.0, -2.9, 11.4), 1.0 - exp(-d * 6.0))
+	var aim_x = clamp(p.position.x / 100.0 + p.facing * 0.9, 4.2, game.end_x / 100.0 - 4.2)
+	var aim_y = clamp(-p.position.y / 100.0 + 1.0, -5.3, -2.0)
+	camera.position = camera.position.lerp(Vector3(aim_x, aim_y, 7.8), 1.0 - exp(-d * 6.0))
+	hero_light.position = hero.position + Vector3(0.0, 0.8, 0.9)
+	if game.level != theme_level:
+		apply_theme(game.level)
 	camera.rotation.x = -0.035
 	game.shake = move_toward(game.shake, 0.0, d * 0.6)
 	camera.h_offset = randf_range(-1.0, 1.0) * game.shake
