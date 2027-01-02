@@ -5,6 +5,8 @@ var struck = []
 var crouch = false
 var blocking = false
 var combo = 0
+var step = 0.0
+var airborne = false
 var combo_time = 0.0
 
 var game
@@ -89,6 +91,17 @@ func _physics_process(d):
 		heal_hold = 0.0
 	move_and_slide()
 	strike()
+	var feet = Vector3(position.x / 100.0, -position.y / 100.0 + 0.05, 0.2)
+	step -= d
+	if is_on_floor():
+		if airborne:
+			game.sfx("land", -6.0)
+			game.view.burst(feet, Color("#f3e2b0"), 16)
+		elif abs(velocity.x) > 200 and step <= 0:
+			game.sfx("step", -12.0)
+			game.view.burst(feet, Color("#d9c590"), 3)
+			step = 0.27
+	airborne = not is_on_floor()
 	queue_redraw()
 
 func attack():
@@ -104,7 +117,10 @@ func attack():
 		slash_dir = Vector2.DOWN
 	# third quick hit in a row is a critical
 	combo = combo % 3 + 1 if combo_time > Time.get_ticks_msec() / 1000.0 else 1
-	combo_time = Time.get_ticks_msec() / 1000.0 + 0.6
+	combo_time = Time.get_ticks_msec() / 1000.0 + w.time + 0.5
+	if combo == 3 and w.get("kind", "") != "bow":
+		game.sfx("boom", -4.0)
+		game.shake = 0.18
 	if w.get("kind", "") == "bow":
 		var arrow = preload("res://scripts/arrow.gd").new()
 		arrow.set_meta("arrow", true)
@@ -123,7 +139,7 @@ func strike():
 	for f in get_tree().get_nodes_in_group("foe"):
 		if f.hp > 0 and not f in struck and f.centre().distance_to(from + slash_dir * w.reach * 0.6) < w.reach * 0.55 + f.size:
 			struck.append(f)
-			f.hit((w.damage + power - 1) * (3 if w.get("kind", "") == "combo" and combo == 3 else 1), facing)
+			f.hit((w.damage + power - 1) * (1 if combo != 3 else 3 if w.get("kind", "") == "combo" else 2), facing)
 			soul = min(soul + 1, 9)
 
 func hurt(from_x, heavy = false):

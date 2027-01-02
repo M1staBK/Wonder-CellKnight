@@ -80,6 +80,17 @@ func hit(amount, from_dir):
 	flash = 0.12
 	game.sfx("hit")
 	var at = centre()
+	var spot = Vector3(at.x / 100.0, -at.y / 100.0, 0.5)
+	var finisher = game.player.combo == 3
+	var fx = game.view.fx
+	fx.number(spot, str(amount), Color("#ffb02a") if finisher else Color.WHITE, finisher)
+	fx.ring(spot, Color("#ff7a2a") if finisher else Color("#ffffff"), 1.1 if finisher else 0.45)
+	game.chain = game.chain + 1 if game.chain_time > 0 else 1
+	game.chain_time = 2.5
+	if hp <= 0:
+		fx.ring(spot, Color("#5ff5ff"), 1.6)
+		fx.drop_gems(spot, 20 if boss else 4)
+		game.sfx("kill")
 	game.view.burst(Vector3(at.x / 100.0, -at.y / 100.0, 0.5), Color("#ffe08a"), 40 if hp <= 0 else 14)
 	game.shake = 0.16 if hp <= 0 else 0.07
 	Engine.time_scale = 0.08

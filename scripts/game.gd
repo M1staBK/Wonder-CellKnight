@@ -20,6 +20,8 @@ var checkpoints = []
 var over = false
 var view
 var shake = 0.0
+var chain = 0
+var chain_time = 0.0
 
 func sfx(id, volume = 0.0, keep = false):
 	var a = AudioStreamPlayer.new()
@@ -63,6 +65,10 @@ func _ready():
 	music.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	music.loop_end = int(music.get_length() * music.mix_rate)
 	sfx("music", -8.0, true)
+	var wind = load("res://assets/audio/ambient.wav")
+	wind.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wind.loop_end = int(wind.get_length() * wind.mix_rate)
+	sfx("ambient", -10.0, true)
 	view = preload("res://scripts/view3d.gd").new()
 	view.game = self
 	add_child(view)
@@ -178,6 +184,10 @@ func build():
 
 func killed(f):
 	cells += 10 if f.boss else 1
+	# fallen enemies sometimes give a heart back
+	if randf() < 0.2 and player.hp < max_hp():
+		player.hp += 1
+		sfx("heal")
 	if not f.boss:
 		return
 	level += 1
@@ -194,6 +204,7 @@ func lose():
 	player.set_physics_process(false)
 
 func _process(_d):
+	chain_time -= _d
 	if over:
 		hud.queue_redraw()
 		if Input.is_action_just_pressed("jump"):

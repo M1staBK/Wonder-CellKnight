@@ -53,6 +53,8 @@ func _draw():
 		if f.boss and f.position.x - p.position.x < 800:
 			text(Vector2(340, 40), "GUARDIAN", 22, Color.WHITE, 600.0)
 			bar(390, 52, 500, 16, float(f.hp) / (18 + game.level * 6), Color("#b56cff"))
+	if game.chain > 1 and game.chain_time > 0:
+		text(Vector2(1000, 150), "CHAIN x%d" % game.chain, 30 + min(game.chain, 10) * 2, Color("#ffb02a"), 260.0)
 	if game.over:
 		draw_rect(Rect2(0, 0, 1280, 720), Color(0, 0, 0, 0.6))
 		text(Vector2(0, 320), "YOU FELL", 72, Color("#ff4d6d"), 1280.0)

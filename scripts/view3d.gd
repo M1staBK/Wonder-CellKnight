@@ -21,6 +21,7 @@ const Swing = preload("res://scripts/swing.gd")
 var swing
 var held
 var held_left
+var fx
 var shield
 const Weapons = preload("res://scripts/weapons.gd")
 var feet = []
@@ -255,6 +256,17 @@ func make(src):
 			if s.x > 1.0 and randf() < 0.45:
 				var deco = ["Bush", "Rock_1", "Grass_1", "Plant_Large", "Fence_1", "Chest"].pick_random()
 				prop(root, deco, Vector3(x, 0, -0.55), Vector3(0.45, 0.4, 0.4))
+		for i in int(s.x * 2.0):
+			var tuft = box(root, Vector3(randf_range(0.1, max(0.2, s.x - 0.1)), 0.06, 0.6), Vector3(0.03, randf_range(0.12, 0.26), 0.03), mat("#5fae3a", 0.9, 1.0))
+			if fx:
+				fx.grass.append(tuft)
+		if s.y > 1.0:
+			var shine = StandardMaterial3D.new()
+			shine.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			shine.albedo_color = Color(["#5ff5ff", "#ff7ad9", "#b48cff"].pick_random())
+			for i in int(s.x / 1.6):
+				var gem = box(root, Vector3(randf_range(0.3, s.x - 0.3), -randf_range(0.5, 1.5), 0.82), Vector3(0.1, 0.24, 0.1), shine)
+				gem.rotation.z = randf_range(-0.6, 0.6)
 		if s.x > 5.0:
 			var at = Vector3(s.x * 0.5, 0.0, -0.75)
 			box(root, at + Vector3(0, 0.55, 0), Vector3(0.07, 1.1, 0.07), mat("#3a2a3f"))
@@ -359,6 +371,7 @@ func hold_weapons(p):
 		if not item.visible:
 			continue
 		Swing.fit(item, game.weapon)
+		item.scale *= 1.3
 		item.scale /= item.get_parent().global_transform.basis.get_scale().y
 		item.position = Vector3(0, 0.08, 0)
 		# across the fist, except a spear thrust, which points along the arm
@@ -392,6 +405,8 @@ func animate(p):
 	elif p.cooldown > 0:
 		var w = Weapons.LIST[game.weapon]
 		var clip = w.get("anim", "Sword_Attack")
+		if p.combo == 2 and not w.has("kind") and not w.has("anim"):
+			clip = "Punch_Cross"
 		if w.get("kind", "") == "combo":
 			clip = "Punch_Cross" if p.combo % 2 == 0 else "Punch_Jab"
 		if attacked or anim.assigned_animation != clip:
@@ -479,6 +494,9 @@ func _process(d):
 		make_hero()
 		swing = Swing.new()
 		add_child(swing)
+		fx = preload("res://scripts/fx.gd").new()
+		fx.view = self
+		add_child(fx)
 	for node in game.world.get_children():
 		var id = node.get_instance_id()
 		if not models.has(id):
